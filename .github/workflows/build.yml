@@ -18,7 +18,7 @@ jobs:
       - name: Build
         run: |
           mkdir www
-          cp "$(ls *.html | head -n1)" www/index.html
+          cp "$(ls *.html | tail -n1)" www/index.html
           npm init -y
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6
           npx cap init Sakina com.emad.sakina --web-dir=www
@@ -29,7 +29,7 @@ jobs:
           sed -i 's#>Sakina<#>سَكينة<#' android/app/src/main/res/values/strings.xml
           pip install pillow
           python3 - <<'PY'
-          from PIL import Image
+          from PIL import Image, ImageDraw
           import os
           im = Image.open('icon.png').convert('RGB')
           w = im.size[0]
@@ -41,6 +41,23 @@ jobs:
               o = im.resize((s, s), Image.LANCZOS)
               o.save(r + '/mipmap-' + d + '/ic_launcher.png')
               o.save(r + '/mipmap-' + d + '/ic_launcher_round.png')
+          def stat(n):
+              S = n * 4
+              mk = Image.new('L', (S, S), 0)
+              dr = ImageDraw.Draw(mk)
+              c = S / 2
+              r1 = S * 0.42
+              dr.ellipse([c - r1, c - r1, c + r1, c + r1], fill=255)
+              r2 = S * 0.36
+              ox = S * 0.2
+              dr.ellipse([c - r2 + ox, c - r2 - S * 0.05, c + r2 + ox, c + r2 - S * 0.05], fill=0)
+              o = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+              o.paste((255, 255, 255, 255), mask=mk)
+              return o.resize((n, n), Image.LANCZOS)
+          for d, s in [('mdpi', 24), ('hdpi', 36), ('xhdpi', 48), ('xxhdpi', 72), ('xxxhdpi', 96)]:
+              p = r + '/drawable-' + d
+              os.makedirs(p, exist_ok=True)
+              stat(s).save(p + '/ic_stat_sakina.png')
           PY
           cd android
           chmod +x gradlew
