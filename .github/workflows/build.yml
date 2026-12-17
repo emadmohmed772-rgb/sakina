@@ -33,6 +33,18 @@ jobs:
               shutil.copy(p, 'www/adhan/' + n + '.mp3')
               names.append(n)
           h2 = h2.replace('<head>', '<head><script>window.ADHANS=' + json.dumps(names) + '</script>', 1)
+          old = "function adName(i){return 'أذان '+ar(i+1)}"
+          new = "function adName(i){var k=adList()[i];var m={adhan1:'الشيخ ناصر القطامي',adhan2:'الشيخ محمود خليل الحصري',adhan3:'الشيخ محمد رفعت',adhan4:'الشيخ مصطفى إسماعيل',adhan5:'الشيخ مشاري العفاسي (أذان الفجر)'};return m[k]||('أذان '+ar(i+1))}"
+          assert old in h2
+          h2 = h2.replace(old, new, 1)
+          helpers = "function fjAd(){var l=adList();if(S.adhan==='')return'';return l.indexOf('adhan5')>-1?'adhan5':adSel()}function nfAd(){var s=adSel(),l=adList();if(s==='adhan5'){for(var i=0;i<l.length;i++)if(l[i]!=='adhan5')return l[i]}return s}"
+          h2 = h2.replace(new, helpers + new, 1)
+          a1 = "adhan:isPr?adSel():''"
+          a2 = "adhan:isPr===2?fjAd():(isPr?nfAd():'')"
+          b1 = "'حان الآن موعد صلاة '+p[0]+' 🕌 — تقبّل الله طاعتك',1)"
+          b2 = "'حان الآن موعد صلاة '+p[0]+' 🕌 — تقبّل الله طاعتك',p[0]==='الفجر'?2:1)"
+          assert a1 in h2 and b1 in h2
+          h2 = h2.replace(a1, a2, 1).replace(b1, b2, 1)
           open('www/index.html', 'w', encoding='utf-8').write(h2)
           PYF
           npx cap init Sakina com.emad.sakina --web-dir=www
@@ -82,3 +94,4 @@ jobs:
         with:
           name: sakina-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          
