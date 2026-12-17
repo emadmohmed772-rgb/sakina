@@ -21,29 +21,25 @@ jobs:
           cp "$(ls *.html | tail -n1)" www/index.html
           npm init -y
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6
-          npm i @fontsource/amiri @fontsource/aref-ruqaa @fontsource/cairo
           python3 - <<'PYF'
-          import shutil, os, re
-          os.makedirs('www/fonts', exist_ok=True)
-          AR = 'U+0600-06FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFF'
-          LA = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
-          fonts = [('amiri', 'Amiri', [400, 700]), ('aref-ruqaa', 'Aref Ruqaa', [400, 700]), ('cairo', 'Cairo', [400, 500, 600, 700])]
-          css = ''
-          for pk, name, ws in fonts:
-              for w in ws:
-                  for sub, rng in (('arabic', AR), ('latin', LA)):
-                      f = pk + '-' + sub + '-' + str(w) + '-normal.woff2'
-                      shutil.copy('node_modules/@fontsource/' + pk + '/files/' + f, 'www/fonts/' + f)
-                      css += "@font-face{font-family:'" + name + "';font-style:normal;font-weight:" + str(w) + ";font-display:block;src:url(" + f + ") format('woff2');unicode-range:" + rng + "}\n"
-          open('www/fonts/fonts.css', 'w').write(css)
-          h = open('www/index.html', encoding='utf-8').read()
-          h2 = re.sub(r'<link rel="stylesheet" href="https://fonts.googleapis.com[^>]*>', '<link rel="stylesheet" href="fonts/fonts.css">', h)
-          assert h2 != h
+          import shutil, os, re, glob, json
+          h2 = open('www/index.html', encoding='utf-8').read()
+          boot = "<style>html{visibility:hidden}</style><script>(function(){function s(){document.documentElement.style.visibility='visible'}setTimeout(s,3000);Promise.all(Array.from(document.fonts,function(f){return f.load()})).then(s,s)})()</script>"
+          h2 = h2.replace('</head>', boot + '</head>', 1)
+          os.makedirs('www/adhan', exist_ok=True)
+          names = []
+          for p in sorted(glob.glob('adhan*.mp3')):
+              n = re.sub(r'[^a-z0-9_]', '_', p[:-4].lower())
+              shutil.copy(p, 'www/adhan/' + n + '.mp3')
+              names.append(n)
+          h2 = h2.replace('<head>', '<head><script>window.ADHANS=' + json.dumps(names) + '</script>', 1)
           open('www/index.html', 'w', encoding='utf-8').write(h2)
           PYF
           npx cap init Sakina com.emad.sakina --web-dir=www
           npx cap add android
           npx cap sync android
+          mkdir -p android/app/src/main/res/raw
+          cp www/adhan/*.mp3 android/app/src/main/res/raw/ 2>/dev/null || true
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><application#' $M
           sed -i 's#>Sakina<#>سَكينة<#' android/app/src/main/res/values/strings.xml
