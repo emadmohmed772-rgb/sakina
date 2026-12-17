@@ -49,6 +49,7 @@ jobs:
           PYF
           npx cap init Sakina com.emad.sakina --web-dir=www
           npx cap add android
+          python3 apply_adhan.py
           npx cap sync android
           mkdir -p android/app/src/main/res/raw
           cp www/adhan/*.mp3 android/app/src/main/res/raw/ 2>/dev/null || true
@@ -94,4 +95,3 @@ jobs:
         with:
           name: sakina-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          
