@@ -26,7 +26,22 @@ jobs:
           npx cap sync android
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><application#' $M
-          sed -i 's#<string name="app_name">.*</string>#<string name="app_name">سَكينة</string>#' android/app/src/main/res/values/strings.xml
+          sed -i 's#>Sakina<#>سَكينة<#' android/app/src/main/res/values/strings.xml
+          pip install pillow
+          python3 - <<'PY'
+          from PIL import Image
+          import os
+          im = Image.open('icon.png').convert('RGB')
+          w = im.size[0]
+          m = int(w * 0.07)
+          im = im.crop((m, m, w - m, w - m))
+          r = 'android/app/src/main/res'
+          os.system('rm -rf ' + r + '/mipmap-anydpi-v26')
+          for d, s in [('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)]:
+              o = im.resize((s, s), Image.LANCZOS)
+              o.save(r + '/mipmap-' + d + '/ic_launcher.png')
+              o.save(r + '/mipmap-' + d + '/ic_launcher_round.png')
+          PY
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
