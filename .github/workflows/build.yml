@@ -1,97 +1,130 @@
-name: Build APK
+name: Build Sakina APK
+
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [ main, master ]
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 20
-      - uses: actions/setup-java@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      - name: Build
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Prepare web files
         run: |
-          mkdir www
-          cp "$(ls *.html | tail -n1)" www/index.html
-          npm init -y
-          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6
-          python3 - <<'PYF'
-          import shutil, os, re, glob, json
-          h2 = open('www/index.html', encoding='utf-8').read()
-          boot = "<style>html{visibility:hidden}</style><script>(function(){function s(){document.documentElement.style.visibility='visible'}setTimeout(s,3000);Promise.all(Array.from(document.fonts,function(f){return f.load()})).then(s,s)})()</script>"
-          h2 = h2.replace('</head>', boot + '</head>', 1)
-          os.makedirs('www/adhan', exist_ok=True)
-          names = []
-          for p in sorted(glob.glob('adhan*.mp3')):
-              n = re.sub(r'[^a-z0-9_]', '_', p[:-4].lower())
-              shutil.copy(p, 'www/adhan/' + n + '.mp3')
-              names.append(n)
-          h2 = h2.replace('<head>', '<head><script>window.ADHANS=' + json.dumps(names) + '</script>', 1)
-          old = "function adName(i){return 'أذان '+ar(i+1)}"
-          new = "function adName(i){var k=adList()[i];var m={adhan1:'الشيخ ناصر القطامي',adhan2:'الشيخ محمود خليل الحصري',adhan3:'الشيخ محمد رفعت',adhan4:'الشيخ مصطفى إسماعيل',adhan5:'الشيخ مشاري العفاسي (أذان الفجر)'};return m[k]||('أذان '+ar(i+1))}"
-          assert old in h2
-          h2 = h2.replace(old, new, 1)
-          helpers = "function fjAd(){var l=adList();if(S.adhan==='')return'';return l.indexOf('adhan5')>-1?'adhan5':adSel()}function nfAd(){var s=adSel(),l=adList();if(s==='adhan5'){for(var i=0;i<l.length;i++)if(l[i]!=='adhan5')return l[i]}return s}"
-          h2 = h2.replace(new, helpers + new, 1)
-          a1 = "adhan:isPr?adSel():''"
-          a2 = "adhan:isPr===2?fjAd():(isPr?nfAd():'')"
-          b1 = "'حان الآن موعد صلاة '+p[0]+' 🕌 — تقبّل الله طاعتك',1)"
-          b2 = "'حان الآن موعد صلاة '+p[0]+' 🕌 — تقبّل الله طاعتك',p[0]==='الفجر'?2:1)"
-          assert a1 in h2 and b1 in h2
-          h2 = h2.replace(a1, a2, 1).replace(b1, b2, 1)
-          open('www/index.html', 'w', encoding='utf-8').write(h2)
-          PYF
-          npx cap init Sakina com.emad.sakina --web-dir=www
+          mkdir -p www/adhan
+          if [ -f sakina.html ]; then HTML=sakina.html; else HTML=$(ls sakina*.html 2>/dev/null | head -n 1); fi
+          if [ -z "$HTML" ]; then echo "sakina html file not found"; exit 1; fi
+          echo "Using $HTML"
+          cp "$HTML" www/index.html
+          cp adhan*.mp3 www/adhan/ 2>/dev/null || echo "no adhan files"
+          if [ -f icon.png ]; then
+            cp icon.png www/icon-192.png
+            cp icon.png www/icon-512.png
+          fi
+          cat > www/manifest.json <<'EOF'
+          {"name":"سَكينة","short_name":"سَكينة","start_url":"./index.html","display":"standalone","background_color":"#f6e9f3","theme_color":"#6a3a5e","lang":"ar","dir":"rtl","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"}]}
+          EOF
+          echo "self.addEventListener('install',function(){self.skipWaiting()});" > www/sw.js
+
+      - name: Install Capacitor
+        run: |
+          [ -f package.json ] || npm init -y
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6
+
+      - name: Capacitor config
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {"appId":"com.emad.sakina","appName":"سَكينة","webDir":"www"}
+          EOF
+
+      - name: Create Android project
+        run: |
+          rm -rf android
           npx cap add android
-          python3 adhan_patch.py
-          npx cap sync android
+
+      - name: Add native adhan screen
+        run: |
+          if [ ! -f native-assets.zip ]; then echo "native-assets.zip is missing"; exit 1; fi
+          rm -rf native-tmp && mkdir native-tmp && unzip -q native-assets.zip -d native-tmp
+          JAVA_DIR=android/app/src/main/java/com/emad/sakina
+          mkdir -p "$JAVA_DIR"
+          cp native-tmp/java/com/emad/sakina/*.java "$JAVA_DIR"/
+          cp -r native-tmp/res/. android/app/src/main/res/
           mkdir -p android/app/src/main/res/raw
-          cp www/adhan/*.mp3 android/app/src/main/res/raw/ 2>/dev/null || true
-          M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><application#' $M
-          sed -i 's#>Sakina<#>سَكينة<#' android/app/src/main/res/values/strings.xml
-          pip install pillow
-          python3 - <<'PY'
-          from PIL import Image, ImageDraw
-          import os
-          im = Image.open('icon.png').convert('RGB')
-          w = im.size[0]
-          m = int(w * 0.07)
-          im = im.crop((m, m, w - m, w - m))
-          r = 'android/app/src/main/res'
-          os.system('rm -rf ' + r + '/mipmap-anydpi-v26')
-          for d, s in [('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)]:
-              o = im.resize((s, s), Image.LANCZOS)
-              o.save(r + '/mipmap-' + d + '/ic_launcher.png')
-              o.save(r + '/mipmap-' + d + '/ic_launcher_round.png')
-          def stat(n):
-              S = n * 4
-              mk = Image.new('L', (S, S), 0)
-              dr = ImageDraw.Draw(mk)
-              c = S / 2
-              r1 = S * 0.42
-              dr.ellipse([c - r1, c - r1, c + r1, c + r1], fill=255)
-              r2 = S * 0.36
-              ox = S * 0.2
-              dr.ellipse([c - r2 + ox, c - r2 - S * 0.05, c + r2 + ox, c + r2 - S * 0.05], fill=0)
-              o = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-              o.paste((255, 255, 255, 255), mask=mk)
-              return o.resize((n, n), Image.LANCZOS)
-          for d, s in [('mdpi', 24), ('hdpi', 36), ('xhdpi', 48), ('xxhdpi', 72), ('xxxhdpi', 96)]:
-              p = r + '/drawable-' + d
-              os.makedirs(p, exist_ok=True)
-              stat(s).save(p + '/ic_stat_sakina.png')
-          PY
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v4
+          cp adhan*.mp3 android/app/src/main/res/raw/ 2>/dev/null || echo "no adhan files for res/raw"
+          python3 - <<'EOF'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          m = open(p, encoding='utf8').read()
+          perms = ['POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM', 'USE_EXACT_ALARM', 'RECEIVE_BOOT_COMPLETED',
+                   'USE_FULL_SCREEN_INTENT', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+                   'SYSTEM_ALERT_WINDOW', 'VIBRATE', 'WAKE_LOCK']
+          add = ''.join('    <uses-permission android:name="android.permission.%s" />\n' % x
+                        for x in perms if ('android.permission.%s"' % x) not in m)
+          comps = '''
+              <activity
+                  android:name="com.emad.sakina.AdhanActivity"
+                  android:exported="false"
+                  android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+                  android:taskAffinity=""
+                  android:excludeFromRecents="true"
+                  android:launchMode="singleTask"
+                  android:showWhenLocked="true"
+                  android:turnScreenOn="true" />
+              <service
+                  android:name="com.emad.sakina.AdhanService"
+                  android:exported="false"
+                  android:foregroundServiceType="mediaPlayback" />
+              <receiver
+                  android:name="com.emad.sakina.AdhanReceiver"
+                  android:exported="false" />
+              <receiver
+                  android:name="com.emad.sakina.AdhanBootReceiver"
+                  android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                  </intent-filter>
+              </receiver>
+          '''
+          assert '</application>' in m and '</manifest>' in m
+          m = m.replace('</application>', comps + '    </application>', 1)
+          m = m.replace('</manifest>', add + '</manifest>', 1)
+          open(p, 'w', encoding='utf8').write(m)
+          EOF
+          grep -n "Adhan\|uses-permission" android/app/src/main/AndroidManifest.xml
+
+      - name: Sync web app and plugins
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: sakina-apk
+          name: sakina-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+          
