@@ -113,6 +113,36 @@ jobs:
 
       - name: Enable Drive backup
         run: |
+          cat > android/app/src/main/java/com/emad/sakina/DriveAuthPlugin.java <<'EOF'
+          package com.emad.sakina;
+          import android.accounts.Account;
+          import com.getcapacitor.*;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.google.android.gms.auth.api.identity.AuthorizationRequest;
+          import com.google.android.gms.auth.api.identity.Identity;
+          import com.google.android.gms.common.api.Scope;
+          import java.util.Collections;
+
+          @CapacitorPlugin(name = "DriveAuth")
+          public class DriveAuthPlugin extends Plugin {
+              @PluginMethod
+              public void token(PluginCall call) {
+                  AuthorizationRequest.Builder b = AuthorizationRequest.builder()
+                      .setRequestedScopes(Collections.singletonList(new Scope("https://www.googleapis.com/auth/drive.appdata")));
+                  String email = call.getString("email", "");
+                  if (email.length() > 0) b.setAccount(new Account(email, "com.google"));
+                  Identity.getAuthorizationClient(getContext()).authorize(b.build())
+                      .addOnSuccessListener(r -> {
+                          if (r.hasResolution() || r.getAccessToken() == null) { call.reject("consent"); return; }
+                          JSObject o = new JSObject();
+                          o.put("token", r.getAccessToken());
+                          call.resolve(o);
+                      })
+                      .addOnFailureListener(e -> call.reject(e.getMessage()));
+              }
+          }
+          EOF
+          printf '\ndependencies { implementation "com.google.android.gms:play-services-auth:21.2.0" }\n' >> android/app/build.gradle
           cat > android/app/src/main/java/com/emad/sakina/MainActivity.java <<'EOF'
           package com.emad.sakina;
           import android.content.Intent;
@@ -127,6 +157,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(AdhanPlugin.class);
+                  registerPlugin(DriveAuthPlugin.class);
                   super.onCreate(savedInstanceState);
               }
               @Override
@@ -166,4 +197,5 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
           
