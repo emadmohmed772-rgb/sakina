@@ -47,7 +47,7 @@ jobs:
       - name: Install Capacitor
         run: |
           [ -f package.json ] || npm init -y
-          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6 @capgo/capacitor-social-login@6.0.1
 
       - name: Capacitor config
         run: |
@@ -114,6 +114,15 @@ jobs:
       - name: Sync web app and plugins
         run: npx cap sync android
 
+      - name: Use fixed signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "KEYSTORE_B64 secret is missing"; exit 1; fi
+          echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > android/app/sakina.keystore
+          keytool -list -v -keystore android/app/sakina.keystore -storepass android | grep SHA1
+          echo "android.signingConfigs.debug.storeFile = file('sakina.keystore')" >> android/app/build.gradle
+
       - name: Build debug APK
         working-directory: android
         run: |
@@ -127,3 +136,4 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+          
