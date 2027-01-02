@@ -40,7 +40,7 @@ jobs:
             cp icon.png www/icon-512.png
           fi
           cat > www/manifest.json <<'EOF'
-          {"name":"سَكينة","short_name":"سَكينة","start_url":"./index.html","display":"standalone","background_color":"#f6e9f3","theme_color":"#6a3a5e","lang":"ar","dir":"rtl","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"}]}
+          {"name":"سكينة","short_name":"سكينة","start_url":"./index.html","display":"standalone","background_color":"#f6e9f3","theme_color":"#6a3a5e","lang":"ar","dir":"rtl","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"}]}
           EOF
           echo "self.addEventListener('install',function(){self.skipWaiting()});" > www/sw.js
 
@@ -52,7 +52,7 @@ jobs:
       - name: Capacitor config
         run: |
           cat > capacitor.config.json <<'EOF'
-          {"appId":"com.emad.sakina","appName":"سَكينة","webDir":"www"}
+          {"appId":"com.emad.sakina","appName":"سكينة","webDir":"www"}
           EOF
 
       - name: Create Android project
@@ -133,6 +133,9 @@ jobs:
                   if (email.length() > 0) b.setAccount(new Account(email, "com.google"));
                   Identity.getAuthorizationClient(getContext()).authorize(b.build())
                       .addOnSuccessListener(r -> {
+                          if (r.hasResolution() && Boolean.TRUE.equals(call.getBoolean("ask", false))) {
+                              try { getActivity().startIntentSenderForResult(r.getPendingIntent().getIntentSender(), 9001, null, 0, 0, 0); } catch (Exception e) { }
+                          }
                           if (r.hasResolution() || r.getAccessToken() == null) { call.reject("consent"); return; }
                           JSObject o = new JSObject();
                           o.put("token", r.getAccessToken());
